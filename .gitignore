@@ -1,0 +1,10 @@
+# Secure and large files
+certificates/
+bootable/base_iso/
+
+# Caches and build artifacts
+__pycache__/
+
+# OS-specific files
+.DS_Store
+Thumbs.db
