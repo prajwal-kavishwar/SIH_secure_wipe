@@ -1,41 +1,76 @@
 import sys
-from core.drive_manager import DriveManager
-from core.wipe_engine import WipeEngine
-from core.bootable_builder import BootableBuilder
+import os
+from src.core.drive_manager import DriveManager
+from src.core.wipe_engine import WipeEngine
+from src.core.bootable_builder import BootableBuilder
+from src.utils.crypto_utils import CryptoUtils
 
-def main():
-    print("=== SecureWipe-Pro Backend ===")
+# ==============================
+# Paths for dummy testing (VM safe)
+# ==============================
+TEST_DIR = "tests"
+os.makedirs(TEST_DIR, exist_ok=True)
 
-    # 1. Detect drives
-    dm = DriveManager()
-    drives = dm.detect_all_drives()
-    print("\n[INFO] Detected Drives:")
-    for d in drives:
-        print(d)
+DUMMY_DRIVE = os.path.join(TEST_DIR, "dummy_drive.img")
+DUMMY_USB = os.path.join(TEST_DIR, "dummy_usb.img")
+ACTUAL_ISO = os.path.join("bootable", "base_iso", "F96-CE_4.iso")  # Your real ISO
+PRIVATE_KEY = os.path.join("certificates", "private_key.pem")
+PUBLIC_KEY = os.path.join("certificates", "public_key.pem")
 
-    # 2. (Optional) Ask which drive to wipe (only for testing)
-    if drives:
-        safe_drives = [d for d in drives if dm.validate_safety(d)]
-        if not safe_drives:
-            print("[WARNING] No non-system drives available to wipe!")
-        else:
-            choice = input("\nEnter drive path to wipe (or press Enter to skip): ").strip()
-            if choice:
-                wipe = WipeEngine(choice)
-                wipe.single_pass_wipe()
+# Create dummy files if not exist
+if not os.path.exists(DUMMY_DRIVE):
+    print("[INFO] Creating dummy drive file for testing...")
+    with open(DUMMY_DRIVE, "wb") as f:
+        f.write(os.urandom(10 * 1024 * 1024))  # 10 MB dummy drive
 
-    # 3. Bootable USB creation (placeholder for Round 1)
-    create_bootable = input("\nDo you want to create bootable USB? (y/n): ").lower()
-    if create_bootable == "y":
-        usb_path = input("Enter target USB device path (e.g., /dev/sdb): ").strip()
-        builder = BootableBuilder(usb_path)
-        builder.make_bootable()
+if not os.path.exists(DUMMY_USB):
+    print("[INFO] Creating dummy USB file for testing...")
+    with open(DUMMY_USB, "wb") as f:
+        f.write(os.urandom(10 * 1024 * 1024))  # 10 MB dummy USB
 
-    print("\n=== SecureWipe-Pro Finished ===")
+# ==============================
+# 1. Detect Drives
+# ==============================
+dm = DriveManager()
+drives = dm.detect_all_drives()
+print("\n[INFO] Detected Drives (VM safe test):")
+for d in drives:
+    print(d)
 
-if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        print("\n[EXIT] User interrupted execution.")
-        sys.exit(0)
+# ==============================
+# 2. Wipe Engine
+# ==============================
+we = WipeEngine(DUMMY_DRIVE)
+print(f"\n[INFO] Running single-pass wipe on dummy drive: {DUMMY_DRIVE}")
+we.single_pass_wipe()  # Safe testing in VM
+
+# ==============================
+# 3. Bootable Builder
+# ==============================
+bb = BootableBuilder(DUMMY_USB, iso_path=ACTUAL_ISO)
+print(f"\n[INFO] Creating dummy bootable USB: {DUMMY_USB}")
+success = bb.make_bootable()
+if success:
+    print("[INFO] Bootable USB creation simulated successfully (dummy test).")
+else:
+    print("[ERROR] Bootable USB creation failed (check ISO path).")
+
+# ==============================
+# 4. Test CryptoUtils
+# ==============================
+crypto = CryptoUtils(PRIVATE_KEY, PUBLIC_KEY)
+crypto.load_keys()
+sample_data = b"Dummy wipe certificate for testing"
+signature = crypto.sign_data(sample_data)
+verified = crypto.verify_signature(sample_data, signature)
+print(f"\n[INFO] Dummy certificate signature verified? {verified}")
+
+# ==============================
+# 5. Cleanup dummy files (optional)
+# ==============================
+for f in [DUMMY_DRIVE, DUMMY_USB]:
+    if os.path.exists(f):
+        os.remove(f)
+        print(f"[INFO] Removed dummy file: {f}")
+
+print("\n[INFO] Round 1 backend test complete! ✅")
