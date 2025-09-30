@@ -5,72 +5,61 @@ from src.core.wipe_engine import WipeEngine
 from src.core.bootable_builder import BootableBuilder
 from src.utils.crypto_utils import CryptoUtils
 
-# ==============================
-# Paths for dummy testing (VM safe)
-# ==============================
-TEST_DIR = "tests"
-os.makedirs(TEST_DIR, exist_ok=True)
+def main():
+    print("\n=== SecureWipe-Pro CLI ===")
 
-DUMMY_DRIVE = os.path.join(TEST_DIR, "dummy_drive.img")
-DUMMY_USB = os.path.join(TEST_DIR, "dummy_usb.img")
-ACTUAL_ISO = os.path.join("bootable", "base_iso", "F96-CE_4.iso")  # Your real ISO
-PRIVATE_KEY = os.path.join("certificates", "private_key.pem")
-PUBLIC_KEY = os.path.join("certificates", "public_key.pem")
+    # 1. Detect drives
+    dm = DriveManager()
+    drives = dm.detect_all_drives()
 
-# Create dummy files if not exist
-if not os.path.exists(DUMMY_DRIVE):
-    print("[INFO] Creating dummy drive file for testing...")
-    with open(DUMMY_DRIVE, "wb") as f:
-        f.write(os.urandom(10 * 1024 * 1024))  # 10 MB dummy drive
+    if not drives:
+        print("[WARNING] No drives detected!")
+    else:
+        print("\n[INFO] Detected Drives:")
+        for d in drives:
+            print(f" - {d}")
 
-if not os.path.exists(DUMMY_USB):
-    print("[INFO] Creating dummy USB file for testing...")
-    with open(DUMMY_USB, "wb") as f:
-        f.write(os.urandom(10 * 1024 * 1024))  # 10 MB dummy USB
+    # 2. Ask user if they want to wipe a drive
+    choice = input("\nEnter drive path to wipe (or press Enter to skip): ").strip()
+    if choice:
+        we = WipeEngine(choice)
 
-# ==============================
-# 1. Detect Drives
-# ==============================
-dm = DriveManager()
-drives = dm.detect_all_drives()
-print("\n[INFO] Detected Drives (VM safe test):")
-for d in drives:
-    print(d)
+        # Check system drive safety
+        if we._is_system_drive():
+            print(f"[ERROR] Refusing to wipe system/OS drive: {choice}")
+        else:
+            confirm = input(f"[CONFIRM] Are you sure you want to wipe {choice}? (yes/no): ").lower()
+            if confirm == "yes":
+                we.quick_zero_fill()
+            else:
+                print("[INFO] Wipe cancelled by user.")
 
-# ==============================
-# 2. Wipe Engine
-# ==============================
-we = WipeEngine(DUMMY_DRIVE)
-print(f"\n[INFO] Running single-pass wipe on dummy drive: {DUMMY_DRIVE}")
-we.single_pass_wipe()  # Safe testing in VM
+    # 3. Bootable USB creation
+    make_usb = input("\nDo you want to create a bootable USB? (y/n): ").lower()
+    if make_usb == "y":
+        usb_path = input("Enter target USB device path (e.g., /dev/sdb): ").strip()
+        builder = BootableBuilder(usb_path)
+        builder.make_bootable()
 
-# ==============================
-# 3. Bootable Builder
-# ==============================
-bb = BootableBuilder(DUMMY_USB, iso_path=ACTUAL_ISO)
-print(f"\n[INFO] Creating dummy bootable USB: {DUMMY_USB}")
-success = bb.make_bootable()
-if success:
-    print("[INFO] Bootable USB creation simulated successfully (dummy test).")
-else:
-    print("[ERROR] Bootable USB creation failed (check ISO path).")
+    # 4. Crypto check (dummy cert feature)
+    crypto = CryptoUtils(
+        os.path.join("certificates", "private_key.pem"),
+        os.path.join("certificates", "public_key.pem")
+    )
+    try:
+        crypto.load_keys()
+        sample_data = b"Test certificate for SecureWipe-Pro"
+        sig = crypto.sign_data(sample_data)
+        verified = crypto.verify_signature(sample_data, sig)
+        print(f"\n[INFO] Wipe certificate verification status: {verified}")
+    except Exception as e:
+        print(f"[WARNING] Crypto test skipped: {e}")
 
-# ==============================
-# 4. Test CryptoUtils
-# ==============================
-crypto = CryptoUtils(PRIVATE_KEY, PUBLIC_KEY)
-crypto.load_keys()
-sample_data = b"Dummy wipe certificate for testing"
-signature = crypto.sign_data(sample_data)
-verified = crypto.verify_signature(sample_data, signature)
-print(f"\n[INFO] Dummy certificate signature verified? {verified}")
+    print("\n=== SecureWipe-Pro Finished ===")
 
-# ==============================
-# 5. Cleanup dummy files (optional)
-# ==============================
-for f in [DUMMY_DRIVE, DUMMY_USB]:
-    if os.path.exists(f):
-        os.remove(f)
-        print(f"[INFO] Removed dummy file: {f}")
-
-print("\n[INFO] Round 1 backend test complete! ✅")
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n[EXIT] User interrupted execution.")
+        sys.exit(0)

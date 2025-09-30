@@ -1,10 +1,48 @@
+# -------------------------
 # Secure and large files
+# -------------------------
 certificates/
-bootable/base_iso/
+bootable/custom_iso/
+logs/
+*.iso
+*.img
 
-# Caches and build artifacts
+# -------------------------
+# Python caches and builds
+# -------------------------
 __pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
 
+# -------------------------
+# Virtual environments
+# -------------------------
+.venv/
+env/
+venv/
+
+# -------------------------
 # OS-specific files
+# -------------------------
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# -------------------------
+# IDE / Editor settings
+# -------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# -------------------------
+# Test / temp files
+# -------------------------
+*.log
+*.tmp
+*.bak

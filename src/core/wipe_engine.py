@@ -1,105 +1,59 @@
-"""
 import os
-import subprocess
+import random
 
 class WipeEngine:
-    def __init__(self, drive_path):
+    """
+    SecureWipe-Pro Wipe Engine
+    Provides simple drive wiping methods (Round 1 version).
+    """
+
+    def __init__(self, drive_path: str):
         self.drive_path = drive_path
 
-    def single_pass_wipe(self):
-    
-        #Perform a single-pass wipe using 'dd'.
-        #Overwrites the entire drive with random data.
-        
-        print(f"\n[INFO] Starting single-pass wipe on {self.drive_path}...")
-        try:
-            # Command explanation:
-            # if=/dev/urandom → input is random data
-            # of=<drive> → output is the drive
-            # bs=1M → block size 1 MB
-            # status=progress → show progress
-            cmd = [
-                "sudo", "dd",
-                "if=/dev/urandom",
-                f"of={self.drive_path}",
-                "bs=1M",
-                "status=progress"
-            ]
-
-            subprocess.run(cmd, check=True)
-            print(f"[SUCCESS] Drive {self.drive_path} wiped successfully.")
-        except subprocess.CalledProcessError as e:
-            print(f"[ERROR] Wiping failed: {e}")
-        except Exception as e:
-            print(f"[ERROR] Unexpected issue: {e}")
-
-    def quick_zero_fill(self):
-        
-        #Faster alternative: overwrite with zeros.
-        #Less secure than random overwrite, but much faster.
-        
-        print(f"\n[INFO] Starting zero-fill wipe on {self.drive_path}...")
-        try:
-            cmd = [
-                "sudo", "dd",
-                "if=/dev/zero",
-                f"of={self.drive_path}",
-                "bs=1M",
-                "status=progress"
-            ]
-            subprocess.run(cmd, check=True)
-            print(f"[SUCCESS] Drive {self.drive_path} zero-filled.")
-        except Exception as e:
-            print(f"[ERROR] Zero-fill failed: {e}")
-
-"""
-import os
-import subprocess
-
-class WipeEngine:
-    def __init__(self, path):
+    def _is_system_drive(self) -> bool:
         """
-        Path can be a drive (e.g., /dev/sdb) or a file (for VM safe testing)
+        Detect if the given drive is a system/boot drive.
+        - On Linux, usually /dev/sda
+        - On Windows, usually C:\
         """
-        self.path = path
+        # Linux check
+        if self.drive_path in ["/dev/sda", "/dev/nvme0n1"]:
+            return True
 
-    def single_pass_wipe(self):
-        """Overwrite path with random data (works for drive or file)."""
-        print(f"[INFO] Starting single-pass wipe on {self.path}...")
+        # Windows check
+        if self.drive_path.lower().startswith("c:"):
+            return True
+
+        return False
+
+    def quick_zero_fill(self) -> bool:
+        """
+        Overwrite the drive with zeros (simple wipe).
+        WARNING: This will erase data irreversibly.
+        """
+        if self._is_system_drive():
+            print(f"[ERROR] Refusing to wipe system drive: {self.drive_path}")
+            return False
+
+        if not os.path.exists(self.drive_path):
+            print(f"[ERROR] Target drive not found: {self.drive_path}")
+            return False
+
+        print(f"[INFO] Starting single-pass zero-fill wipe on {self.drive_path}...")
+
         try:
-            # Safe mode: if file, overwrite directly
-            if os.path.isfile(self.path):
-                with open(self.path, "wb") as f:
-                    f.write(os.urandom(os.path.getsize(self.path)))
-            else:
-                cmd = [
-                    "sudo", "dd",
-                    "if=/dev/urandom",
-                    f"of={self.path}",
-                    "bs=1M",
-                    "status=progress"
-                ]
-                subprocess.run(cmd, check=True)
-            print(f"[SUCCESS] {self.path} wiped successfully.")
+            with open(self.drive_path, "wb") as f:
+                # Write zeros in chunks (1 MB each)
+                chunk = bytes([0]) * 1024 * 1024
+                size = os.path.getsize(self.drive_path)
+                written = 0
+                while written < size:
+                    f.write(chunk)
+                    written += len(chunk)
+            print(f"[SUCCESS] {self.drive_path} wiped successfully (zero-fill).")
+            return True
         except Exception as e:
             print(f"[ERROR] Wipe failed: {e}")
+            return False
 
-    def quick_zero_fill(self):
-        """Overwrite path with zeros (faster, for testing)."""
-        print(f"[INFO] Starting zero-fill on {self.path}...")
-        try:
-            if os.path.isfile(self.path):
-                with open(self.path, "wb") as f:
-                    f.write(b"\x00" * os.path.getsize(self.path))
-            else:
-                cmd = [
-                    "sudo", "dd",
-                    "if=/dev/zero",
-                    f"of={self.path}",
-                    "bs=1M",
-                    "status=progress"
-                ]
-                subprocess.run(cmd, check=True)
-            print(f"[SUCCESS] Zero-fill completed: {self.path}")
-        except Exception as e:
-            print(f"[ERROR] Zero-fill failed: {e}")
+
